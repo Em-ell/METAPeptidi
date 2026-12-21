@@ -3,6 +3,8 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
 
 # Project paths
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -293,6 +295,207 @@ def analyze_descriptors():
     plt.close()
 
     print(f"Boxplot saved to: {plot_path}")
+
+
+    # ==========================================
+    # 10. PRINCIPAL COMPONENT ANALYSIS (PCA)
+    # ==========================================
+
+    print("\n========== PCA ANALYSIS ==========")
+
+    # Standardize descriptor values
+    scaler = StandardScaler()
+    scaled_descriptors = scaler.fit_transform(analysis_descriptors)
+
+    # Calculate PCA using all components
+    pca_all = PCA()
+    pca_all_values = pca_all.fit_transform(scaled_descriptors)
+
+    # Explained variance
+    explained_variance = pca_all.explained_variance_ratio_
+    cumulative_variance = np.cumsum(explained_variance)
+
+    print("\nExplained variance per component:")
+    for i, variance in enumerate(explained_variance, start=1):
+         print(f"PC{i}: {variance * 100:.8f}%")
+        #print(f"PC{i + 1}: {variance * 100:.2f}%")
+        
+    # ==========================================
+    # SELECT COMPONENTS EXPLAINING 95% VARIANCE
+    # ==========================================
+
+    pca_95 = PCA(n_components=0.95, svd_solver="full")
+    pca_95_values = pca_95.fit_transform(scaled_descriptors)
+
+    n_components = pca_95.n_components_
+
+    print("\n========== PCA RESULTS ==========")
+    print(f"Number of original descriptors: {analysis_descriptors.shape[1]}")
+    print(f"Number of components explaining 95% variance: {n_components}")
+    print(
+        f"Explained variance: "
+        f"{sum(pca_95.explained_variance_ratio_) * 100:.2f}%"
+    )
+
+    # ==========================================
+    # SAVE PCA DATASET
+    # ==========================================
+
+    pca_columns = [
+        f"PC{i + 1}" for i in range(n_components)
+    ]
+
+    pca_df = pd.DataFrame(
+        pca_95_values,
+        columns=pca_columns
+    )
+
+    pca_df.insert(0, "AMP", analysis_df["AMP"].to_numpy())
+    pca_df.insert(0, "peptide", analysis_df["peptide"].to_numpy())
+
+    pca_output = PROJECT_ROOT / "results" / "amp_pca.csv"
+    pca_df.to_csv(pca_output, index=False)
+
+    print(f"\nPCA dataset saved to: {pca_output}")
+
+    # ==========================================
+    # PCA EXPLAINED VARIANCE PLOT
+    # ==========================================
+
+    print("\n========== PCA EXPLAINED VARIANCE PLOT ==========")
+
+    components = np.arange(1, len(explained_variance) + 1)
+
+    fig, ax1 = plt.subplots(figsize=(13, 7))
+
+    ax1.bar(
+        components,
+        explained_variance * 100,
+        color="#8174A8",
+        alpha=0.8,
+        label="Individual explained variance"
+    )
+
+    ax1.set_xlabel("Principal Components", fontsize=12)
+    ax1.set_ylabel("Explained Variance (%)", fontsize=12)
+
+    ax2 = ax1.twinx()
+
+    ax2.plot(
+        components,
+        cumulative_variance * 100,
+        color="#C65F70",
+        linewidth=2,
+        label="Cumulative explained variance"
+    )
+
+    ax2.axhline(
+        y=95,
+        color="#A68B73",
+        linestyle="--",
+        linewidth=1.5,
+        label="95% variance"
+    )
+
+    ax2.set_ylabel("Cumulative Explained Variance (%)", fontsize=12)
+    ax2.set_ylim(0, 105)
+
+    ax1.set_title(
+        "PCA Explained Variance",
+        fontsize=16,
+        fontweight="bold",
+        pad=15
+    )
+
+    ax1.set_xticks(np.arange(1, len(components) + 1, 5))
+    ax1.grid(axis="y", linestyle="--", alpha=0.3)
+
+    ax1.spines["top"].set_visible(False)
+    ax2.spines["top"].set_visible(False)
+
+    # Combined legend
+    handles1, labels1 = ax1.get_legend_handles_labels()
+    handles2, labels2 = ax2.get_legend_handles_labels()
+
+    ax1.legend(
+        handles1 + handles2,
+        labels1 + labels2,
+        loc="center right"
+    )
+
+    plt.tight_layout()
+
+    variance_plot_path = PLOTS_DIR / "pca_explained_variance.png"
+
+    plt.savefig(
+        variance_plot_path,
+        dpi=300,
+        bbox_inches="tight"
+    )
+
+    plt.show()
+    plt.close()
+
+    print(f"Explained variance plot saved to: {variance_plot_path}")
+
+    # ==========================================
+    # PCA SCATTER PLOT - PC1 VS PC2
+    # ==========================================
+
+    print("\n========== PCA SCATTER PLOT ==========")
+
+    plt.figure(figsize=(10, 7))
+
+    amp_labels = analysis_df["AMP"].to_numpy()
+
+    plt.scatter(
+        pca_95_values[amp_labels == 0, 0],
+        pca_95_values[amp_labels == 0, 1],
+        color="#8174A8",
+        alpha=0.45,
+        s=15,
+        label="AMP = 0"
+    )
+
+    plt.scatter(
+        pca_95_values[amp_labels == 1, 0],
+        pca_95_values[amp_labels == 1, 1],
+        color="#C65F70",
+        alpha=0.45,
+        s=15,
+        label="AMP = 1"
+    )
+
+    plt.xlabel("PC1", fontsize=12)
+    plt.ylabel("PC2", fontsize=12)
+
+    plt.title(
+        "PCA: First Two Principal Components",
+        fontsize=16,
+        fontweight="bold",
+        pad=15
+    )
+
+    plt.legend()
+    plt.grid(linestyle="--", alpha=0.25)
+
+    plt.gca().spines["top"].set_visible(False)
+    plt.gca().spines["right"].set_visible(False)
+
+    plt.tight_layout()
+
+    scatter_plot_path = PLOTS_DIR / "pca_scatter_plot.png"
+
+    plt.savefig(
+        scatter_plot_path,
+        dpi=300,
+        bbox_inches="tight"
+    )
+
+    plt.show()
+    plt.close()
+
+    print(f"PCA scatter plot saved to: {scatter_plot_path}")
 
 
     return analysis_df
